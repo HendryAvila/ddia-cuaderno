@@ -19,6 +19,7 @@
   const scrim = document.getElementById('scrim');
   const toastEl = document.getElementById('toast');
   let cleanup = null;
+  let figCleanups = [];
   let toastTimer = null;
 
   function load(key, fb) { try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fb : v; } catch (e) { return fb; } }
@@ -294,6 +295,13 @@
         </section>
 
         <section class="sec">
+          <p class="sec-label">Ejemplos del libro</p>
+          <h2 class="sec-title">Casos reales, en dibujo</h2>
+          <p class="sec-intro">Cada tarjeta traduce un ejemplo del libro —con su página— a una figura. Míralas después de leer la sección o cuando el texto se ponga abstracto: son el mismo caso, contado en un vistazo.</p>
+          <div class="fg-grid" id="figures"></div>
+        </section>
+
+        <section class="sec">
           <p class="sec-label">Dónde se pone denso</p>
           <h2 class="sec-title">Lo que puedes soltar en la primera pasada</h2>
           <p class="sec-intro">No es que no importe: es que no hace falta en la primera lectura. Vuelve cuando lo necesites.</p>
@@ -382,6 +390,35 @@
       try { cleanup = DDIA.diagrams[c.id](holder) || null; }
       catch (err) { holder.innerHTML = `<p class="muted small">No se pudo montar el visual (${esc(err.message)}).</p>`; console.error(err); }
     }
+
+    /* figuras de ejemplo */
+    const exs = (DDIA.examples && DDIA.examples[c.num]) || [];
+    const figWrap = main.querySelector('#figures');
+    if (figWrap && exs.length) {
+      figWrap.innerHTML = exs.map(e => `
+        <figure class="fg-card">
+          <div class="fg-art" data-fig="${e.id}" role="img" aria-label="${esc(e.t)}"></div>
+          <figcaption class="fg-cap">
+            <div class="fg-meta"><span class="fg-pages">pp. ${e.p}</span></div>
+            <h3 class="fg-title">${e.t}</h3>
+            <p class="fg-body">${e.b}</p>
+          </figcaption>
+        </figure>`).join('');
+      figWrap.querySelectorAll('.fg-art').forEach(art => {
+        const fn = DDIA.figures && DDIA.figures[art.dataset.fig];
+        if (typeof fn !== 'function') { art.innerHTML = '<p class="fg-missing">Figura no disponible.</p>'; return; }
+        try {
+          const cl = fn(art);
+          if (typeof cl === 'function') figCleanups.push(cl);
+        } catch (err) {
+          art.innerHTML = '<p class="fg-missing">No se pudo dibujar la figura.</p>';
+          console.error(err);
+        }
+      });
+    } else if (figWrap) {
+      const sec = figWrap.closest('section');
+      if (sec) sec.remove();
+    }
   }
 
   /* ---------- glosario ---------- */
@@ -430,6 +467,8 @@
   function route() {
     closeNav();
     if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
+    figCleanups.forEach(fn => { try { fn(); } catch (e) {} });
+    figCleanups = [];
     const hash = location.hash || '#/';
     let m;
     if ((m = hash.match(/^#\/ch\/(\d+)$/))) renderChapter(Number(m[1]));
