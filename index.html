@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDIA · Cuaderno de lectura</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+<div class="shell">
+  <aside class="side" id="side" aria-label="Navegación">
+    <a class="brand" href="#/">
+      <span class="brand-mark">DDIA</span>
+      <span class="brand-sub">Cuaderno de lectura</span>
+    </a>
+    <nav id="sidenav" class="sidenav"></nav>
+    <div class="side-foot">
+      <div class="side-progress">
+        <span id="sideProgressText">0 / 12</span>
+        <div class="bar"><i id="sideProgressBar" style="width:0%"></i></div>
+      </div>
+      <p class="side-tip">Progreso y notas se guardan en este navegador.</p>
+    </div>
+  </aside>
+  <div class="main-col">
+    <header class="topbar">
+      <button class="menu-btn" id="menuBtn" aria-label="Abrir navegación" aria-expanded="false">☰</button>
+      <span class="topbar-title">Designing Data-Intensive Applications</span>
+      <span class="topbar-meta">Kleppmann · 1.ª ed.</span>
+    </header>
+    <main id="main" class="main" tabindex="-1"></main>
+  </div>
+</div>
+<div class="scrim" id="scrim"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="data.js"></script>
+<script src="chapters-1.js"></script>
+<script src="chapters-2.js"></script>
+<script src="chapters-3.js"></script>
+<script src="toc.js"></script>
+<script src="diagrams.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
