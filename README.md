@@ -16,6 +16,7 @@ Es una app estática, sin backend, sin build y sin dependencias: se abre directo
 - **Glosario** de 60 términos con enlace al capítulo.
 - **Exportar a Obsidian**: vista «Tus notas» con un `.zip` que trae un `.md` por capítulo (frontmatter YAML + wikilinks), el índice `DDIA 00 - Índice de notas.md` y una versión todo-en-uno; también descarga por capítulo y «Copiar como Markdown».
 - **Progreso y notas** en `localStorage` (nunca salen de tu navegador). Las notas se copian como Markdown para pegarlas en Obsidian.
+- **Libretita flotante (el chanchito)**: abajo a la derecha en cada capítulo, se minimiza a una píldora y se vuelve a abrir; siempre a mano para anotar. Trae **buscador de glosario en vivo** y, si **seleccionas una palabra** en el texto del capítulo, te muestra su definición del glosario en un globo compacto (se cierra con Esc, clic fuera o al hacer scroll).
 
 ## Estructura
 

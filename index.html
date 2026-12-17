@@ -37,6 +37,66 @@
   </div>
 </div>
 <div class="scrim" id="scrim"></div>
+
+<aside class="notepad" id="notepad" aria-label="Libretita de notas y glosario" hidden>
+  <button class="np-pill" id="npPill" type="button" aria-expanded="false" aria-controls="npPanel" title="Abrir la libretita de notas">
+    <svg class="np-pig" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5.6 10.2 L6.3 6.5 L9.4 8.3"/>
+      <ellipse cx="11" cy="13" rx="7.4" ry="5.4"/>
+      <path d="M18.2 11.3 H21.4 V14.7 H18.4"/>
+      <circle cx="15.3" cy="12.1" r="0.6" fill="currentColor" stroke="none"/>
+      <path d="M9.5 7.8 L12.7 7.3" stroke-width="1.8"/>
+      <path d="M6.7 17.3 V19.4 M14.8 17.5 V19.3"/>
+      <path d="M3.7 13.2 C2.4 13.2 2.5 11.9 3.4 11.7"/>
+    </svg>
+    <span>Notas</span>
+    <span class="np-pill-c" id="npPillCap">1</span>
+    <span class="np-dot" id="npDot" hidden aria-hidden="true"></span>
+  </button>
+  <section class="np-panel" id="npPanel" aria-label="Notas del capítulo">
+    <header class="np-head">
+      <span class="np-title">
+        <svg class="np-pig" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5.6 10.2 L6.3 6.5 L9.4 8.3"/>
+          <ellipse cx="11" cy="13" rx="7.4" ry="5.4"/>
+          <path d="M18.2 11.3 H21.4 V14.7 H18.4"/>
+          <circle cx="15.3" cy="12.1" r="0.6" fill="currentColor" stroke="none"/>
+          <path d="M9.5 7.8 L12.7 7.3" stroke-width="1.8"/>
+          <path d="M6.7 17.3 V19.4 M14.8 17.5 V19.3"/>
+          <path d="M3.7 13.2 C2.4 13.2 2.5 11.9 3.4 11.7"/>
+        </svg>
+        <span>Notas</span>
+        <span class="np-cap" id="npCap">cap. 01</span>
+      </span>
+      <button class="np-min" id="npMin" type="button" aria-label="Minimizar la libretita de notas" title="Minimizar">–</button>
+    </header>
+    <textarea class="np-ta" id="npTa" placeholder="Anota mientras lees: ✖ dudas, ★ trade-offs, ? para el chat…" aria-label="Notas del capítulo" spellcheck="true"></textarea>
+    <div class="np-gloss">
+      <div class="np-gloss-top">
+        <a class="np-gloss-k" href="#/glosario" title="Abrir el glosario completo">Glosario</a>
+        <input class="np-gq" id="npGq" type="search" placeholder="Buscar: WAL, quorum, write skew…" aria-label="Buscar en el glosario" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="np-gres" id="npGres" role="status" aria-live="polite" hidden></div>
+    </div>
+    <footer class="np-foot">
+      <button class="link-btn" id="npCopy" type="button">Copiar</button>
+      <button class="link-btn" id="npDl" type="button">Descargar .md</button>
+      <a class="np-all" href="#/notas" title="Exportar todas las notas a Obsidian">Obsidian ↗</a>
+      <span class="np-saved" id="npSaved" data-saved-for="">guardado</span>
+    </footer>
+  </section>
+</aside>
+
+<div class="gpop" id="gpop" role="status" aria-live="polite" hidden>
+  <button class="gpop-x" id="gpopX" type="button" aria-label="Cerrar definición">×</button>
+  <div class="gpop-term" id="gpopTerm"></div>
+  <p class="gpop-def" id="gpopDef"></p>
+  <div class="gpop-foot">
+    <a class="gpop-ch" id="gpopCh" href="#/glosario">cap. 1 →</a>
+    <span class="gpop-more" id="gpopMore" hidden></span>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="data.js"></script>
 <script src="chapters-1.js"></script>

@@ -89,6 +89,197 @@
     else toast('Este navegador no deja copiar; usa Descargar');
   }
 
+  /* ---- libretita flotante (el chanchito), glosario al vuelo y sincronía de notas ---- */
+  let npState = { open: false, chId: null, num: null };
+  let noteSaveTimer = null;
+
+  function notePadEls() {
+    return {
+      root: document.getElementById('notepad'), pill: document.getElementById('npPill'), ta: document.getElementById('npTa'),
+      cap: document.getElementById('npCap'), pillCap: document.getElementById('npPillCap'), dot: document.getElementById('npDot'),
+      saved: document.getElementById('npSaved'), gq: document.getElementById('npGq'), gres: document.getElementById('npGres')
+    };
+  }
+  function npPrefGet() { const v = load('ddia.notepad.open.v1', null); return v === null ? null : !!v; }
+  function setNotepadOpen(open, opts) {
+    opts = opts || {};
+    const e = notePadEls(); if (!e.root) return;
+    npState.open = !!open;
+    e.root.classList.toggle('is-open', npState.open);
+    e.pill.setAttribute('aria-expanded', npState.open ? 'true' : 'false');
+    if (opts.persist !== false) save('ddia.notepad.open.v1', npState.open ? 1 : 0);
+    if (opts.focus) { if (npState.open) e.ta.focus({ preventScroll: true }); else e.pill.focus({ preventScroll: true }); }
+  }
+  function updateNotepad() {
+    const e = notePadEls(); if (!e.root) return;
+    const m = (location.hash || '').match(/^#\/ch\/(\d+)$/);
+    const c = m ? byNum[Number(m[1])] : null;
+    if (!c) { e.root.hidden = true; npState.chId = null; npState.num = null; return; }
+    e.root.hidden = false;
+    if (npState.chId !== c.id) {
+      npState.chId = c.id; npState.num = c.num;
+      e.ta.setAttribute('data-note-for', c.id);
+      e.ta.setAttribute('aria-label', 'Notas del capítulo ' + c.num + ': ' + c.titleEs);
+      e.ta.value = notes[c.id] || '';
+      e.cap.textContent = 'cap. ' + String(c.num).padStart(2, '0');
+      e.pillCap.textContent = String(c.num);
+      e.saved.setAttribute('data-saved-for', c.id);
+      e.gq.value = '';
+      renderGlossaryResults();
+    } else if (document.activeElement !== e.ta && e.ta.value !== (notes[c.id] || '')) {
+      e.ta.value = notes[c.id] || '';
+    }
+    e.dot.hidden = !((notes[c.id] || '').trim());
+  }
+  function handleNoteInput(chId, srcEl) {
+    notes[chId] = srcEl.value;
+    document.querySelectorAll('textarea[data-note-for="' + chId + '"]').forEach(el => { if (el !== srcEl && el.value !== notes[chId]) el.value = notes[chId]; });
+    if (npState.chId === chId) { const d = document.getElementById('npDot'); if (d) d.hidden = !notes[chId].trim(); }
+    clearTimeout(noteSaveTimer);
+    noteSaveTimer = setTimeout(() => {
+      save(NKEY, notes);
+      document.querySelectorAll('[data-saved-for="' + chId + '"]').forEach(el => { el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 1400); });
+      renderSidebar(); setActive(location.hash);
+    }, 350);
+  }
+  function copyChapterMd(num) {
+    const c = byNum[num]; if (!c) return;
+    const md = DDIA.exportMd.chapterMarkdown(Object.assign(exportChapterEntry(c), { note: notes[c.id] || '' }));
+    const done = () => toast('Copiado — pégalo en Obsidian');
+    const fail = () => toast('No se pudo copiar; usa Descargar .md');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(md).then(done, fail);
+    else fail();
+  }
+  function downloadChapterMd(num) {
+    const c = byNum[num]; if (!c) return;
+    const e = exportChapterEntry(c);
+    DDIA.exportMd.download(DDIA.exportMd.chapterFileName(e), DDIA.exportMd.chapterMarkdown(e), 'text/markdown;charset=utf-8');
+    toast('Markdown del capítulo descargado');
+  }
+
+  function normKey(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[«»"'“”‘’.,;:¿?¡!()\/\-]/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function glossaryRank(q) {
+    const nq = normKey(q);
+    if (!nq) return [];
+    const out = [];
+    (DDIA.glossary || []).forEach((t) => {
+      const nt = normKey(t.t), main = normKey(String(t.t).replace(/\(.*?\)/g, ' ')), nd = normKey(t.d);
+      let sc = -1;
+      if (nt === nq || main === nq) sc = 0;
+      else if (nt.indexOf(nq) === 0 || main.indexOf(nq) === 0) sc = 1;
+      else if ((' ' + nt + ' ').indexOf(' ' + nq + ' ') >= 0 || (' ' + main + ' ').indexOf(' ' + nq + ' ') >= 0) sc = 2;
+      else if (nt.indexOf(nq) >= 0 || main.indexOf(nq) >= 0) sc = 3;
+      else if (nd.indexOf(nq) >= 0) sc = 4;
+      if (sc >= 0) out.push({ t, s: sc });
+    });
+    out.sort((a, b) => a.s - b.s || a.t.t.localeCompare(b.t.t, 'es'));
+    return out;
+  }
+  function renderGlossaryResults() {
+    const inp = document.getElementById('npGq'), box = document.getElementById('npGres');
+    if (!inp || !box) return;
+    const q = inp.value.trim();
+    if (!q) { box.hidden = true; box.innerHTML = ''; return; }
+    const ranked = glossaryRank(q);
+    box.hidden = false;
+    if (!ranked.length) {
+      box.innerHTML = '<div class="gr-none">Sin resultados para «' + esc(q) + '». Prueba con otra palabra.</div>';
+      return;
+    }
+    const shown = ranked.slice(0, 3);
+    let html = shown.map(r => `<div class="gr"><div class="gr-t"><span>${esc(r.t.t)}</span><a class="gr-ch" href="#/ch/${r.t.ch}">cap. ${r.t.ch}</a></div><p class="gr-d">${esc(r.t.d)}</p></div>`).join('');
+    const moreLabel = ranked.length > shown.length ? ('Ver las ' + ranked.length + ' coincidencias en el glosario →') : 'Abrir en el glosario →';
+    html += '<a class="gr-more" href="#/glosario?q=' + encodeURIComponent(q) + '">' + moreLabel + '</a>';
+    box.innerHTML = html;
+  }
+  function hideGpop() { const p = document.getElementById('gpop'); if (p && !p.hidden) p.hidden = true; }
+  function lookupSelection(text) {
+    const nq = normKey(text);
+    if (!nq || nq.length < 2) return [];
+    const words = nq.split(' ').filter(Boolean);
+    if (words.length > 5) return [];
+    const ranked = glossaryRank(nq);
+    if (!ranked.length) return [];
+    const exact = ranked.filter(r => r.s === 0);
+    if (exact.length) return exact.slice(0, 2);
+    if (words.length === 1) {
+      const tok = ranked.filter(r => r.s <= 2);
+      if (tok.length) return tok.slice(0, 3);
+      return ranked.filter(r => r.s === 3).slice(0, 1);
+    }
+    return ranked.filter(r => r.s <= 1).slice(0, 1);
+  }
+  function showGpop(matches, rect) {
+    const p = document.getElementById('gpop'); if (!p) return;
+    const m = matches[0];
+    document.getElementById('gpopTerm').textContent = m.t.t;
+    document.getElementById('gpopDef').textContent = m.t.d;
+    const ch = document.getElementById('gpopCh');
+    ch.textContent = 'cap. ' + m.t.ch + ' →'; ch.setAttribute('href', '#/ch/' + m.t.ch);
+    const more = document.getElementById('gpopMore');
+    if (matches.length > 1) { more.textContent = 'también: ' + matches.slice(1).map(x => x.t.t).join(' · '); more.hidden = false; }
+    else { more.hidden = true; more.textContent = ''; }
+    p.hidden = false; p.style.visibility = 'hidden'; p.style.left = '0px'; p.style.top = '0px';
+    const pw = p.offsetWidth, ph = p.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    let left = rect.left + rect.width / 2 - pw / 2;
+    left = Math.max(8, Math.min(vw - pw - 8, left));
+    let top = rect.top - ph - 10;
+    if (top < 8) top = Math.min(vh - ph - 8, rect.bottom + 10);
+    p.style.left = Math.round(left) + 'px'; p.style.top = Math.round(Math.max(8, top)) + 'px'; p.style.visibility = '';
+  }
+  function maybeGpop(e) {
+    if (e && e.target && e.target.closest && e.target.closest('#gpop, .notepad')) return;
+    if (!/^#\/ch\/\d+$/.test(location.hash || '')) { hideGpop(); return; }
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (!sel || !sel.rangeCount || sel.isCollapsed) { hideGpop(); return; }
+    const node = sel.anchorNode;
+    const el = node ? (node.nodeType === 1 ? node : node.parentElement) : null;
+    if (!el) { hideGpop(); return; }
+    if (!el.closest('.ch') || el.closest('textarea, input, .notepad')) { hideGpop(); return; }
+    const text = sel.toString().replace(/\s+/g, ' ').trim();
+    if (!text || text.length > 64) { hideGpop(); return; }
+    const ms = lookupSelection(text);
+    if (!ms.length) { hideGpop(); return; }
+    const range = sel.getRangeAt(0).cloneRange();
+    const rects = range.getClientRects();
+    const rect = (rects && rects.length) ? rects[0] : range.getBoundingClientRect();
+    if (!rect || (!rect.width && !rect.height)) { hideGpop(); return; }
+    showGpop(ms, rect);
+  }
+  function initGpop() {
+    const p = document.getElementById('gpop'); if (!p) return;
+    document.addEventListener('mouseup', maybeGpop);
+    document.addEventListener('keyup', e => {
+      const k = e.key;
+      if ((k === 'Shift' || k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown')) {
+        const sel = window.getSelection ? window.getSelection() : null;
+        if (sel && sel.rangeCount && !sel.isCollapsed) maybeGpop(null);
+      }
+    });
+    window.addEventListener('scroll', () => hideGpop(), { passive: true, capture: true });
+    window.addEventListener('resize', hideGpop);
+    const x = document.getElementById('gpopX'); if (x) x.addEventListener('click', hideGpop);
+  }
+  function initNotepad() {
+    const e = notePadEls(); if (!e.root || !e.pill) return;
+    const pref = npPrefGet();
+    const startOpen = pref === null ? (window.innerWidth >= 1000) : pref;
+    npState.open = startOpen;
+    e.root.classList.toggle('is-open', startOpen);
+    e.pill.setAttribute('aria-expanded', startOpen ? 'true' : 'false');
+    e.pill.addEventListener('click', () => setNotepadOpen(true, { focus: true }));
+    document.getElementById('npMin').addEventListener('click', () => setNotepadOpen(false, { focus: true }));
+    e.ta.addEventListener('input', () => { if (npState.chId) handleNoteInput(npState.chId, e.ta); });
+    document.getElementById('npCopy').addEventListener('click', () => { if (npState.num) copyChapterMd(npState.num); });
+    document.getElementById('npDl').addEventListener('click', () => { if (npState.num) downloadChapterMd(npState.num); });
+    e.gq.value = ''; renderGlossaryResults();
+    e.gq.addEventListener('input', renderGlossaryResults);
+  }
+
   /* ---------- sidebar ---------- */
   function renderSidebar() {
     const nav = document.getElementById('sidenav');
@@ -118,7 +309,7 @@
     document.querySelectorAll('#sidenav a').forEach(a => {
       let on = false;
       if (chMatch) on = a.dataset.ch === 'ch' + chMatch[1];
-      else if (hash === '#/glosario') on = a.dataset.route === 'glosario';
+      else if (hash.indexOf('#/glosario') === 0) on = a.dataset.route === 'glosario';
       else if (hash === '#/notas') on = a.dataset.route === 'notas';
       else on = a.dataset.route === 'home';
       a.classList.toggle('is-active', on);
@@ -372,13 +563,14 @@
         <section class="sec">
           <p class="sec-label">Tus notas</p>
           <h2 class="sec-title">Anotaciones de este capítulo</h2>
+          <p class="sec-intro">Es la misma nota que la libretita flotante de la esquina (el chanchito): escribe en la que te quede más cómoda y se sincronizan.</p>
           <div class="notes-wrap">
-            <textarea id="chNotes" placeholder="Lo que se te ocurrió al leer: dudas, ★ trade-offs, ✖ que no cerraron, ejemplos de tu trabajo…"></textarea>
+            <textarea id="chNotes" data-note-for="${c.id}" placeholder="Lo que se te ocurrió al leer: dudas, ★ trade-offs, ✖ que no cerraron, ejemplos de tu trabajo…"></textarea>
             <div class="notes-bar">
               <button class="btn sm" id="copyNotes">Copiar como Markdown</button>
               <button class="btn sm" id="dlNotes">Descargar .md</button>
               <span class="muted small">Se guarda solo en este navegador.</span>
-              <span class="notes-saved" id="savedNote">guardado</span>
+              <span class="notes-saved" id="savedNote" data-saved-for="${c.id}">guardado</span>
             </div>
           </div>
         </section>
@@ -417,30 +609,10 @@
 
     /* notas */
     const ta = main.querySelector('#chNotes');
-    const saved = main.querySelector('#savedNote');
     ta.value = notes[c.id] || '';
-    let saveTimer = null;
-    ta.addEventListener('input', () => {
-      notes[c.id] = ta.value;
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => {
-        save(NKEY, notes);
-        saved.classList.add('show'); setTimeout(() => saved.classList.remove('show'), 1400);
-        renderSidebar(); setActive(location.hash);
-      }, 350);
-    });
-    const currentMd = () => DDIA.exportMd.chapterMarkdown(Object.assign(exportChapterEntry(c), { note: ta.value }));
-    main.querySelector('#copyNotes').onclick = () => {
-      const md = currentMd();
-      const done = () => toast('Copiado — pégalo en Obsidian');
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(md).then(done, () => { ta.select(); document.execCommand('copy'); done(); });
-      } else { ta.select(); document.execCommand('copy'); done(); }
-    };
-    main.querySelector('#dlNotes').onclick = () => {
-      DDIA.exportMd.download(DDIA.exportMd.chapterFileName(exportChapterEntry(c)), currentMd(), 'text/markdown;charset=utf-8');
-      toast('Markdown del capítulo descargado');
-    };
+    ta.addEventListener('input', () => handleNoteInput(c.id, ta));
+    main.querySelector('#copyNotes').onclick = () => copyChapterMd(c.num);
+    main.querySelector('#dlNotes').onclick = () => downloadChapterMd(c.num);
 
     /* visual */
     const holder = main.querySelector('#diagram');
@@ -480,7 +652,7 @@
   }
 
   /* ---------- glosario ---------- */
-  function renderGlossary() {
+  function renderGlossary(initialQ) {
     document.title = 'Glosario — DDIA';
     const terms = DDIA.glossary.slice().sort((a, b) => a.t.localeCompare(b.t, 'es'));
     main.innerHTML = `
@@ -514,7 +686,8 @@
       empty.style.display = rows.length ? 'none' : 'block';
     }
     input.addEventListener('input', () => paint(input.value));
-    paint('');
+    input.value = initialQ || '';
+    paint(input.value);
   }
 
   /* ---------- tus notas (exportación a Obsidian) ---------- */
@@ -592,10 +765,7 @@
     q('#dlAll').onclick = downloadAllMd;
     q('#copyAll').onclick = copyAllMd;
     main.querySelectorAll('[data-dl]').forEach(btn => btn.onclick = () => {
-      const e = all.find(x => x.num === Number(btn.dataset.dl));
-      if (!e) return;
-      DDIA.exportMd.download(DDIA.exportMd.chapterFileName(e), DDIA.exportMd.chapterMarkdown(e), 'text/markdown;charset=utf-8');
-      toast('Markdown del capítulo descargado');
+      downloadChapterMd(Number(btn.dataset.dl));
     });
   }
 
@@ -609,14 +779,21 @@
     if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
     figCleanups.forEach(fn => { try { fn(); } catch (e) {} });
     figCleanups = [];
+    hideGpop();
     const hash = location.hash || '#/';
     let m;
     if ((m = hash.match(/^#\/ch\/(\d+)$/))) renderChapter(Number(m[1]));
-    else if (hash === '#/glosario') renderGlossary();
+    else if (hash.indexOf('#/glosario') === 0) {
+      let gq0 = '';
+      const qi = hash.indexOf('?q=');
+      if (qi >= 0) { try { gq0 = decodeURIComponent(hash.slice(qi + 3)); } catch (e) {} }
+      renderGlossary(gq0);
+    }
     else if (hash === '#/notas') renderNotes();
     else { document.title = 'DDIA · Cuaderno de lectura'; renderHome(); }
     setActive(hash);
     updateProgressUI();
+    updateNotepad();
     window.scrollTo(0, 0);
   }
 
@@ -626,8 +803,10 @@
   };
   scrim.onclick = closeNav;
   window.addEventListener('hashchange', route);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeNav(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeNav(); hideGpop(); } });
 
+  initNotepad();
+  initGpop();
   renderSidebar();
   route();
 })();
