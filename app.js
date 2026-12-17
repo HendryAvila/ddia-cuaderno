@@ -44,6 +44,51 @@
   }
   function statusLabel(s) { return s === 'done' ? 'Leído' : s === 'reading' ? 'Leyendo' : 'Pendiente'; }
 
+  /* ---- notas y exportación a Obsidian ---- */
+  function notesCount() { return chapters.filter(c => (notes[c.id] || '').trim()).length; }
+  function baseUrl() { return (DDIA.exportMd && DDIA.exportMd.siteBase) ? DDIA.exportMd.siteBase() : location.href.split('#')[0]; }
+  function exportEntries(onlyWithNotes) {
+    return chapters
+      .filter(c => !onlyWithNotes || (notes[c.id] || '').trim())
+      .map(c => {
+        const t = (DDIA.toc && DDIA.toc[c.num]) || {};
+        return {
+          num: c.num, titleEs: c.titleEs, title: c.title, short: SIDE[c.num] || c.titleEs,
+          start: t.start, end: t.end, status: statusOf(c), note: notes[c.id] || ''
+        };
+      })
+      .sort((a, b) => a.num - b.num);
+  }
+  function exportChapterEntry(c) {
+    const t = (DDIA.toc && DDIA.toc[c.num]) || {};
+    return { num: c.num, titleEs: c.titleEs, title: c.title, short: SIDE[c.num] || c.titleEs, start: t.start, end: t.end, status: statusOf(c), note: notes[c.id] || '' };
+  }
+  function downloadZip() {
+    const list = exportEntries(true);
+    if (!list.length) { toast('Todavía no hay notas para exportar'); return; }
+    const X = DDIA.exportMd, base = baseUrl();
+    const files = [{ name: 'DDIA 00 - Índice de notas.md', text: X.indexFile(list, base) }]
+      .concat(list.map(e => ({ name: X.chapterFileName(e), text: X.chapterMarkdown(e) })))
+      .concat([{ name: 'DDIA - todas las notas.md', text: X.allInOneMarkdown(list, base) }]);
+    X.download('ddia-notas-' + X.today() + '.zip', X.buildZip(files), 'application/zip');
+    toast('ZIP descargado — descomprímelo dentro de tu vault');
+  }
+  function downloadAllMd() {
+    const list = exportEntries(true);
+    if (!list.length) { toast('Todavía no hay notas para exportar'); return; }
+    const X = DDIA.exportMd;
+    X.download('ddia-notas-' + X.today() + '.md', X.allInOneMarkdown(list, baseUrl()), 'text/markdown;charset=utf-8');
+    toast('Markdown descargado');
+  }
+  function copyAllMd() {
+    const list = exportEntries(true);
+    if (!list.length) { toast('Todavía no hay notas para exportar'); return; }
+    const md = DDIA.exportMd.allInOneMarkdown(list, baseUrl());
+    const done = () => toast('Copiado — pégalo en Obsidian');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(md).then(done, () => toast('No se pudo copiar; usa Descargar'));
+    else toast('Este navegador no deja copiar; usa Descargar');
+  }
+
   /* ---------- sidebar ---------- */
   function renderSidebar() {
     const nav = document.getElementById('sidenav');
@@ -59,7 +104,8 @@
       });
     });
     html += `<div class="side-part">Referencia</div>
-      <a class="side-link" href="#/glosario" data-route="glosario">Glosario <span class="muted small">(${DDIA.glossary.length})</span></a>`;
+      <a class="side-link" href="#/glosario" data-route="glosario">Glosario <span class="muted small">(${DDIA.glossary.length})</span></a>
+      <a class="side-link" href="#/notas" data-route="notas">Tus notas <span class="muted small">(${notesCount()})</span></a>`;
     nav.innerHTML = html;
   }
   function updateProgressUI() {
@@ -73,6 +119,7 @@
       let on = false;
       if (chMatch) on = a.dataset.ch === 'ch' + chMatch[1];
       else if (hash === '#/glosario') on = a.dataset.route === 'glosario';
+      else if (hash === '#/notas') on = a.dataset.route === 'notas';
       else on = a.dataset.route === 'home';
       a.classList.toggle('is-active', on);
     });
@@ -125,6 +172,7 @@
             <div class="pc-title">${done === 12 ? 'Libro terminado. Vuelve a los capítulos marcados con ★.' : `${cta} el capítulo ${next.num} · ${next.titleEs}`}</div>
             <div class="pc-sub">${done} de 12 capítulos cerrados${next.prereq.length && done < 12 ? ` · antes conviene haber leído ${next.prereq.map(n => 'cap. ' + n).join(' y ')}` : ''}</div>
             <div class="bar"><i style="width:${pct}%"></i></div>
+            <div style="margin-top:9px"><a class="link-btn" href="#/notas" style="font-size:13px">Tus notas y exportación a Obsidian (${notesCount()}) →</a></div>
           </div>
           <a class="btn primary" href="#/ch/${next.num}">${done === 12 ? 'Repasar el 9' : 'Abrir el capítulo ' + next.num} →</a>
         </div>
@@ -328,6 +376,7 @@
             <textarea id="chNotes" placeholder="Lo que se te ocurrió al leer: dudas, ★ trade-offs, ✖ que no cerraron, ejemplos de tu trabajo…"></textarea>
             <div class="notes-bar">
               <button class="btn sm" id="copyNotes">Copiar como Markdown</button>
+              <button class="btn sm" id="dlNotes">Descargar .md</button>
               <span class="muted small">Se guarda solo en este navegador.</span>
               <span class="notes-saved" id="savedNote">guardado</span>
             </div>
@@ -374,14 +423,23 @@
     ta.addEventListener('input', () => {
       notes[c.id] = ta.value;
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => { save(NKEY, notes); saved.classList.add('show'); setTimeout(() => saved.classList.remove('show'), 1400); }, 350);
+      saveTimer = setTimeout(() => {
+        save(NKEY, notes);
+        saved.classList.add('show'); setTimeout(() => saved.classList.remove('show'), 1400);
+        renderSidebar(); setActive(location.hash);
+      }, 350);
     });
+    const currentMd = () => DDIA.exportMd.chapterMarkdown(Object.assign(exportChapterEntry(c), { note: ta.value }));
     main.querySelector('#copyNotes').onclick = () => {
-      const md = `# ${c.num}. ${c.titleEs} (${c.title})\n\n${ta.value.trim() || '(sin notas todavía)'}\n`;
+      const md = currentMd();
       const done = () => toast('Copiado — pégalo en Obsidian');
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(md).then(done, () => { ta.select(); document.execCommand('copy'); done(); });
       } else { ta.select(); document.execCommand('copy'); done(); }
+    };
+    main.querySelector('#dlNotes').onclick = () => {
+      DDIA.exportMd.download(DDIA.exportMd.chapterFileName(exportChapterEntry(c)), currentMd(), 'text/markdown;charset=utf-8');
+      toast('Markdown del capítulo descargado');
     };
 
     /* visual */
@@ -459,6 +517,88 @@
     paint('');
   }
 
+  /* ---------- tus notas (exportación a Obsidian) ---------- */
+  function renderNotes() {
+    document.title = 'Tus notas — DDIA';
+    const all = exportEntries(false);
+    const withNotes = all.filter(e => (e.note || '').trim());
+    const totalChars = withNotes.reduce((n, e) => n + (e.note || '').length, 0);
+    const rows = all.map(e => {
+      const raw = (e.note || '').trim();
+      const has = !!raw;
+      const excerpt = has ? esc(raw.replace(/\s+/g, ' ').slice(0, 150)) + (raw.length > 150 ? '…' : '') : '';
+      const state = e.status === 'done' ? 'Leído' : e.status === 'reading' ? 'Leyendo' : 'Pendiente';
+      return `<div class="nt-row${has ? '' : ' is-empty'}">
+        <div class="nt-head">
+          <span class="nt-num">${String(e.num).padStart(2, '0')}</span>
+          <a class="nt-title" href="#/ch/${e.num}">${esc(e.titleEs)}</a>
+          <span class="tag">${state}</span>
+          ${e.start ? `<span class="tag">pp. ${e.start}–${e.end}</span>` : ''}
+        </div>
+        ${has
+          ? `<p class="nt-body">${excerpt}</p><p class="nt-acts"><a href="#/ch/${e.num}">Abrir capítulo</a> · <button class="link-btn" data-dl="${e.num}">Descargar .md</button></p>`
+          : '<p class="nt-body nt-empty">Sin notas todavía · <a href="#/ch/' + e.num + '">escribir en el capítulo</a></p>'}
+      </div>`;
+    }).join('');
+    const summary = withNotes.length
+      ? `${withNotes.length} ${withNotes.length === 1 ? 'capítulo con notas' : 'capítulos con notas'} · ${totalChars.toLocaleString('es')} caracteres`
+      : 'Todavía no hay notas';
+
+    main.innerHTML = `
+      <header class="ch-head">
+        <p class="overline">Tus notas</p>
+        <h1 class="ch-title" style="font-size:clamp(32px,4vw,44px);max-width:none">Notas para Obsidian</h1>
+        <p class="hero-sub" style="font-size:17px">Las notas se guardan en este navegador. Aquí las conviertes en Markdown listo para tu vault: un archivo por capítulo con frontmatter, un índice con wikilinks y todo en un solo archivo.</p>
+      </header>
+
+      <section class="sec" style="margin-top:28px">
+        <p class="sec-label">Exportar</p>
+        <h2 class="sec-title" style="font-size:23px">${summary}</h2>
+        <div class="notes-tools">
+          <button class="btn primary" id="dlZip"${withNotes.length ? '' : ' disabled'}>Descargar .zip para Obsidian</button>
+          <button class="btn" id="dlAll"${withNotes.length ? '' : ' disabled'}>Todo en un .md</button>
+          <button class="btn" id="copyAll"${withNotes.length ? '' : ' disabled'}>Copiar todo</button>
+        </div>
+        <p class="d-note">El .zip trae <b>DDIA 00 - Índice de notas.md</b> (con wikilinks a cada capítulo), un <b>.md por capítulo</b> y <b>DDIA - todas las notas.md</b>. Solo entran los capítulos que tienen algo escrito.</p>
+      </section>
+
+      <section class="sec">
+        <p class="sec-label">Cómo llevarlo a Obsidian</p>
+        <h2 class="sec-title" style="font-size:23px">Descomprime el .zip dentro de tu vault</h2>
+        <div class="dense-list">
+          <div class="dense-item"><div class="dense-where">1 · Descarga el .zip</div><div class="dense-how">Botón «Descargar .zip para Obsidian». Va a tu carpeta de descargas con la fecha del día (<code>ddia-notas-AAAA-MM-DD.zip</code>). En el móvil, guárdalo en Archivos.</div></div>
+          <div class="dense-item"><div class="dense-where">2 · Descomprímelo en una carpeta del vault</div><div class="dense-how">Por ejemplo <code>~/vault/obsidian-vault/DDIA/</code>. Cada nota lleva frontmatter (<code>tags: ddia</code>, <code>book</code>, <code>pages</code>, <code>status</code>, <code>updated</code>, <code>source</code>) y el índice enlaza con <code>[[DDIA 03 - …]]</code>.</div></div>
+          <div class="dense-item"><div class="dense-where">3 · Volver a exportar</div><div class="dense-how">Cada export sobrescribe los archivos de esa carpeta con lo que tengas en este navegador. Lo cómodo: anotas aquí mientras lees y exportas al cerrar la semana; si editas la nota en Obsidian, no vuelvas a exportar ese capítulo encima.</div></div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <p class="sec-label">Antes de exportar</p>
+        <h2 class="sec-title" style="font-size:23px">Dos cosas que conviene saber</h2>
+        <div class="dense-list">
+          <div class="dense-item"><div class="dense-where">Las notas viven en este navegador</div><div class="dense-how">Se guardan en <code>localStorage</code> y no salen de ahí. Si escribes en el móvil (GitHub Pages) y exportas en la compu, verás solo las notas de la compu: cada navegador guarda las suyas. Exporta desde el dispositivo donde escribiste.</div></div>
+          <div class="dense-item"><div class="dense-where">Qué entra en el export</div><div class="dense-how">Tus notas por capítulo (texto tal cual lo escribiste) y el estado de lectura como etiqueta. El progreso por sí solo no viaja; si quieres exportar un capítulo sin notas, ábrele el archivo desde el botón «Descargar .md» del capítulo.</div></div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <p class="sec-label">Por capítulo</p>
+        <h2 class="sec-title" style="font-size:23px">Tus notas de los 12 capítulos</h2>
+        <div class="nt-list">${rows}</div>
+      </section>`;
+
+    const q = s => main.querySelector(s);
+    q('#dlZip').onclick = downloadZip;
+    q('#dlAll').onclick = downloadAllMd;
+    q('#copyAll').onclick = copyAllMd;
+    main.querySelectorAll('[data-dl]').forEach(btn => btn.onclick = () => {
+      const e = all.find(x => x.num === Number(btn.dataset.dl));
+      if (!e) return;
+      DDIA.exportMd.download(DDIA.exportMd.chapterFileName(e), DDIA.exportMd.chapterMarkdown(e), 'text/markdown;charset=utf-8');
+      toast('Markdown del capítulo descargado');
+    });
+  }
+
   /* ---------- router ---------- */
   function closeNav() {
     document.body.classList.remove('nav-open');
@@ -473,6 +613,7 @@
     let m;
     if ((m = hash.match(/^#\/ch\/(\d+)$/))) renderChapter(Number(m[1]));
     else if (hash === '#/glosario') renderGlossary();
+    else if (hash === '#/notas') renderNotes();
     else { document.title = 'DDIA · Cuaderno de lectura'; renderHome(); }
     setActive(hash);
     updateProgressUI();

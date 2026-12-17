@@ -14,6 +14,7 @@ Es una app estática, sin backend, sin build y sin dependencias: se abre directo
 - **12 visuales interactivos** con ejemplos propios: percentiles y fan-out; JSON vs. tablas; LSM-tree vs. B-tree; matriz JSON/Protobuf/Avro; líder, seguidores y LSN; anillo de particiones y rebalanceo; anomalías × niveles de aislamiento; cuatro fallos con la misma señal de timeout + fencing token; partición 3|2 en CP vs. AP; MapReduce; event time, ventanas y watermarks; vistas derivadas por flujo vs. lote.
 - **48 figuras de ejemplo**: Twitter 2012 y los percentiles; el CV de LinkedIn, IMS/CODASYL y grafos; Bitcask, el almacén en estrella y columnar; tags de Protobuf, Avro y rolling upgrades; lectura de tu propia escritura, quórum Dynamo y el carrito con dos hermanos; rango caliente, celebridad, índices secundarios y ZooKeeper; ACID real, contador, médicos de guardia y SSI; relojes torcidos, fencing y bizantinos; el sitio de fútbol y CAP; la tubería de Unix, joins por reduce y Pregel; particiones con offsets, CDC, event sourcing y joins de streams; desagregar la base, extremo a extremo, el ciclo del puntaje y privacidad.
 - **Glosario** de 60 términos con enlace al capítulo.
+- **Exportar a Obsidian**: vista «Tus notas» con un `.zip` que trae un `.md` por capítulo (frontmatter YAML + wikilinks), el índice `DDIA 00 - Índice de notas.md` y una versión todo-en-uno; también descarga por capítulo y «Copiar como Markdown».
 - **Progreso y notas** en `localStorage` (nunca salen de tu navegador). Las notas se copian como Markdown para pegarlas en Obsidian.
 
 ## Estructura
@@ -28,6 +29,7 @@ Es una app estática, sin backend, sin build y sin dependencias: se abre directo
 | `toc.js` | índice del libro (secciones y páginas) por capítulo |
 | `examples.js` | fichas de las 48 tarjetas de ejemplo (título, páginas, texto) |
 | `diagrams.js` | los 12 visuales interactivos |
+| `export.js` | notas a Markdown (por capítulo, índice, todo-en-uno) y ZIP mínimo para Obsidian |
 | `figures-1.js`, `figures-2.js` | las 48 figuras SVG de ejemplo (caps. 1–6 y 7–12) |
 | `app.js` | router por hash, progreso, notas y render |
 
